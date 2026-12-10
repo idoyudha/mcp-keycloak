@@ -21,7 +21,6 @@ class KeycloakClient:
         self.client_id = KEYCLOAK_CFG["client_id"]
         self.client_secret = KEYCLOAK_CFG["client_secret"]
         self.token = None
-        self.refresh_token = None
         self._client = None
 
     async def _ensure_client(self):
@@ -31,25 +30,35 @@ class KeycloakClient:
         return self._client
 
     async def _get_token(self) -> str:
-        """Get access token using username and password"""
-        # Try new URL structure first, then fall back to old one
+        """Get an access token: client credentials when configured, else admin password"""
         token_url = f"{self.server_url}/auth/realms/{self.realm_name}/protocol/openid-connect/token"
 
-        data = {
-            "grant_type": "password",
-            "username": self.username,
-            "password": self.password,
-            "client_id": "admin-cli",  # Using admin-cli for admin operations
-        }
+        use_client_credentials = bool(self.client_id and self.client_secret)
+        if use_client_credentials:
+            data = {
+                "grant_type": "client_credentials",
+                "client_id": self.client_id,
+                "client_secret": self.client_secret,
+            }
+        else:
+            data = {
+                "grant_type": "password",
+                "username": self.username,
+                "password": self.password,
+                "client_id": "admin-cli",  # Using admin-cli for admin operations
+            }
 
         client = await self._ensure_client()
         response = await client.post(token_url, data=data)
+        if use_client_credentials and response.status_code in (400, 401):
+            raise KeycloakError(
+                f"Keycloak rejected the client_credentials grant for client "
+                f"'{self.client_id}' (HTTP {response.status_code}). Check the client "
+                f"secret and that the client has its service account enabled."
+            )
         response.raise_for_status()
 
-        token_data = response.json()
-        self.token = token_data["access_token"]
-        self.refresh_token = token_data.get("refresh_token")
-
+        self.token = response.json()["access_token"]
         return self.token
 
     async def _get_headers(self) -> dict[str, str]:
