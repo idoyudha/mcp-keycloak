@@ -1,9 +1,22 @@
 from typing import Any
 
+from mcp.server.auth.middleware.auth_context import get_access_token
+
 from ..common.server import mcp
 from .keycloak_client import KeycloakClient, KeycloakError
 
 client = KeycloakClient()
+
+
+def _without_secret(representation: dict[str, Any]) -> dict[str, Any]:
+    """Hide the client secret from authenticated callers of read tools.
+
+    With authentication on, secrets are only available through
+    get_client_secret, which requires write access.
+    """
+    if get_access_token() is None:
+        return representation
+    return {key: value for key, value in representation.items() if key != "secret"}
 
 
 @mcp.tool()
@@ -37,7 +50,8 @@ async def list_clients(
     if max is not None:
         params["max"] = max
 
-    return await client._make_request("GET", "/clients", params=params, realm=realm)
+    clients = await client._make_request("GET", "/clients", params=params, realm=realm)
+    return [_without_secret(c) for c in clients]
 
 
 @mcp.tool()
@@ -52,7 +66,9 @@ async def get_client(id: str, realm: str | None = None) -> dict[str, Any]:
     Returns:
         Client object
     """
-    return await client._make_request("GET", f"/clients/{id}", realm=realm)
+    return _without_secret(
+        await client._make_request("GET", f"/clients/{id}", realm=realm)
+    )
 
 
 @mcp.tool()
@@ -76,7 +92,7 @@ async def get_client_by_clientid(
         # Find exact match
         for c in clients:
             if c.get("clientId") == client_id:
-                return c
+                return _without_secret(c)
     raise KeycloakError(f"Client with client_id '{client_id}' not found")
 
 
