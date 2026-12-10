@@ -1,9 +1,21 @@
 from typing import Any
 
+from ..common.config import KEYCLOAK_CFG
 from ..common.server import mcp
-from .keycloak_client import KeycloakClient, KeycloakError
+from .keycloak_client import KeycloakClient, KeycloakError, seg
 
 client = KeycloakClient()
+
+
+def _without_secret(representation: dict[str, Any]) -> dict[str, Any]:
+    """Hide the client secret from authenticated callers of read tools.
+
+    With authentication on, secrets are only available through
+    get_client_secret, which requires write access.
+    """
+    if not KEYCLOAK_CFG["mcp_public_url"]:
+        return representation
+    return {key: value for key, value in representation.items() if key != "secret"}
 
 
 @mcp.tool()
@@ -37,7 +49,8 @@ async def list_clients(
     if max is not None:
         params["max"] = max
 
-    return await client._make_request("GET", "/clients", params=params, realm=realm)
+    clients = await client._make_request("GET", "/clients", params=params, realm=realm)
+    return [_without_secret(c) for c in clients]
 
 
 @mcp.tool()
@@ -52,7 +65,9 @@ async def get_client(id: str, realm: str | None = None) -> dict[str, Any]:
     Returns:
         Client object
     """
-    return await client._make_request("GET", f"/clients/{id}", realm=realm)
+    return _without_secret(
+        await client._make_request("GET", f"/clients/{seg(id)}", realm=realm)
+    )
 
 
 @mcp.tool()
@@ -76,7 +91,7 @@ async def get_client_by_clientid(
         # Find exact match
         for c in clients:
             if c.get("clientId") == client_id:
-                return c
+                return _without_secret(c)
     raise KeycloakError(f"Client with client_id '{client_id}' not found")
 
 
@@ -188,7 +203,9 @@ async def update_client(
         Status message
     """
     # Get current client data
-    current_client = await client._make_request("GET", f"/clients/{id}", realm=realm)
+    current_client = await client._make_request(
+        "GET", f"/clients/{seg(id)}", realm=realm
+    )
 
     # Update only provided fields
     if client_id is not None:
@@ -211,7 +228,7 @@ async def update_client(
         current_client["directAccessGrantsEnabled"] = direct_access_grants_enabled
 
     await client._make_request(
-        "PUT", f"/clients/{id}", data=current_client, realm=realm
+        "PUT", f"/clients/{seg(id)}", data=current_client, realm=realm
     )
     return {"status": "updated", "message": f"Client {id} updated successfully"}
 
@@ -228,7 +245,7 @@ async def delete_client(id: str, realm: str | None = None) -> dict[str, str]:
     Returns:
         Status message
     """
-    await client._make_request("DELETE", f"/clients/{id}", realm=realm)
+    await client._make_request("DELETE", f"/clients/{seg(id)}", realm=realm)
     return {"status": "deleted", "message": f"Client {id} deleted successfully"}
 
 
@@ -245,7 +262,7 @@ async def get_client_secret(id: str, realm: str | None = None) -> dict[str, str]
         Client secret object
     """
     return await client._make_request(
-        "GET", f"/clients/{id}/client-secret", realm=realm
+        "GET", f"/clients/{seg(id)}/client-secret", realm=realm
     )
 
 
@@ -262,7 +279,7 @@ async def regenerate_client_secret(id: str, realm: str | None = None) -> dict[st
         New client secret object
     """
     return await client._make_request(
-        "POST", f"/clients/{id}/client-secret", realm=realm
+        "POST", f"/clients/{seg(id)}/client-secret", realm=realm
     )
 
 
@@ -281,5 +298,5 @@ async def get_client_service_account(
         Service account user object
     """
     return await client._make_request(
-        "GET", f"/clients/{id}/service-account-user", realm=realm
+        "GET", f"/clients/{seg(id)}/service-account-user", realm=realm
     )

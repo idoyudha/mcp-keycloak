@@ -1,7 +1,7 @@
 from typing import Any
 
 from ..common.server import mcp
-from .keycloak_client import KeycloakClient
+from .keycloak_client import KeycloakClient, seg
 
 client = KeycloakClient()
 
@@ -60,7 +60,7 @@ async def get_user(user_id: str, realm: str | None = None) -> dict[str, Any]:
     Returns:
         User object
     """
-    return await client._make_request("GET", f"/users/{user_id}", realm=realm)
+    return await client._make_request("GET", f"/users/{seg(user_id)}", realm=realm)
 
 
 @mcp.tool()
@@ -147,7 +147,9 @@ async def update_user(
         Status message
     """
     # First get the current user data
-    current_user = await client._make_request("GET", f"/users/{user_id}", realm=realm)
+    current_user = await client._make_request(
+        "GET", f"/users/{seg(user_id)}", realm=realm
+    )
 
     # Update only provided fields
     if username is not None:
@@ -166,7 +168,7 @@ async def update_user(
         current_user["attributes"] = attributes
 
     await client._make_request(
-        "PUT", f"/users/{user_id}", data=current_user, realm=realm
+        "PUT", f"/users/{seg(user_id)}", data=current_user, realm=realm
     )
     return {"status": "updated", "message": f"User {user_id} updated successfully"}
 
@@ -183,7 +185,7 @@ async def delete_user(user_id: str, realm: str | None = None) -> dict[str, str]:
     Returns:
         Status message
     """
-    await client._make_request("DELETE", f"/users/{user_id}", realm=realm)
+    await client._make_request("DELETE", f"/users/{seg(user_id)}", realm=realm)
     return {"status": "deleted", "message": f"User {user_id} deleted successfully"}
 
 
@@ -206,7 +208,10 @@ async def reset_user_password(
     credential_data = {"type": "password", "value": password, "temporary": temporary}
 
     await client._make_request(
-        "PUT", f"/users/{user_id}/reset-password", data=credential_data, realm=realm
+        "PUT",
+        f"/users/{seg(user_id)}/reset-password",
+        data=credential_data,
+        realm=realm,
     )
     return {"status": "success", "message": f"Password reset for user {user_id}"}
 
@@ -225,7 +230,9 @@ async def get_user_sessions(
     Returns:
         List of active sessions
     """
-    return await client._make_request("GET", f"/users/{user_id}/sessions", realm=realm)
+    return await client._make_request(
+        "GET", f"/users/{seg(user_id)}/sessions", realm=realm
+    )
 
 
 @mcp.tool()
@@ -240,7 +247,7 @@ async def logout_user(user_id: str, realm: str | None = None) -> dict[str, str]:
     Returns:
         Status message
     """
-    await client._make_request("POST", f"/users/{user_id}/logout", realm=realm)
+    await client._make_request("POST", f"/users/{seg(user_id)}/logout", realm=realm)
     return {
         "status": "success",
         "message": f"User {user_id} logged out from all sessions",

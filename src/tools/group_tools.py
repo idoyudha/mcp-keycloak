@@ -1,7 +1,7 @@
 from typing import Any
 
 from ..common.server import mcp
-from .keycloak_client import KeycloakClient
+from .keycloak_client import KeycloakClient, seg
 
 client = KeycloakClient()
 
@@ -48,7 +48,7 @@ async def get_group(group_id: str, realm: str | None = None) -> dict[str, Any]:
     Returns:
         Group object
     """
-    return await client._make_request("GET", f"/groups/{group_id}", realm=realm)
+    return await client._make_request("GET", f"/groups/{seg(group_id)}", realm=realm)
 
 
 @mcp.tool()
@@ -104,7 +104,7 @@ async def update_group(
     """
     # Get current group
     current_group = await client._make_request(
-        "GET", f"/groups/{group_id}", realm=realm
+        "GET", f"/groups/{seg(group_id)}", realm=realm
     )
 
     # Update only provided fields
@@ -116,7 +116,7 @@ async def update_group(
         current_group["attributes"] = attributes
 
     await client._make_request(
-        "PUT", f"/groups/{group_id}", data=current_group, realm=realm
+        "PUT", f"/groups/{seg(group_id)}", data=current_group, realm=realm
     )
     return {"status": "updated", "message": f"Group {group_id} updated successfully"}
 
@@ -133,7 +133,7 @@ async def delete_group(group_id: str, realm: str | None = None) -> dict[str, str
     Returns:
         Status message
     """
-    await client._make_request("DELETE", f"/groups/{group_id}", realm=realm)
+    await client._make_request("DELETE", f"/groups/{seg(group_id)}", realm=realm)
     return {"status": "deleted", "message": f"Group {group_id} deleted successfully"}
 
 
@@ -163,7 +163,7 @@ async def get_group_members(
         params["max"] = max
 
     return await client._make_request(
-        "GET", f"/groups/{group_id}/members", params=params, realm=realm
+        "GET", f"/groups/{seg(group_id)}/members", params=params, realm=realm
     )
 
 
@@ -183,7 +183,7 @@ async def add_user_to_group(
         Status message
     """
     await client._make_request(
-        "PUT", f"/users/{user_id}/groups/{group_id}", realm=realm
+        "PUT", f"/users/{seg(user_id)}/groups/{seg(group_id)}", realm=realm
     )
     return {"status": "added", "message": f"User {user_id} added to group {group_id}"}
 
@@ -204,7 +204,7 @@ async def remove_user_from_group(
         Status message
     """
     await client._make_request(
-        "DELETE", f"/users/{user_id}/groups/{group_id}", realm=realm
+        "DELETE", f"/users/{seg(user_id)}/groups/{seg(group_id)}", realm=realm
     )
     return {
         "status": "removed",
@@ -226,4 +226,6 @@ async def get_user_groups(
     Returns:
         List of groups the user belongs to
     """
-    return await client._make_request("GET", f"/users/{user_id}/groups", realm=realm)
+    return await client._make_request(
+        "GET", f"/users/{seg(user_id)}/groups", realm=realm
+    )

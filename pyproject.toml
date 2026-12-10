@@ -10,6 +10,7 @@ dependencies = [
     "mcp[cli]>=2.3.0,<3",
     "uvicorn>=0.24.0",
     "starlette>=0.27.0",
+    "pyjwt[crypto]>=2.8",
 ]
 
 [project.scripts]
@@ -27,5 +28,6 @@ packages = ["src"]
 
 [dependency-groups]
 dev = [
+    "pytest>=9.2.0",
     "ruff==0.17.6",
 ]

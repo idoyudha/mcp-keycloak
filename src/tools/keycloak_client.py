@@ -1,4 +1,5 @@
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -8,6 +9,17 @@ from ..common.const import DEFAULT_REALM, DEFAULT_REQUEST_TIMEOUT
 
 class KeycloakError(Exception):
     """Raised when a Keycloak API call fails."""
+
+
+def seg(value: str) -> str:
+    """Encode a caller-supplied value as exactly one URL path segment.
+
+    IDs and names come from tool arguments. Left raw, "../clients/x" or
+    "u1/groups/g1" would turn a call into a request for a different endpoint.
+    """
+    if not isinstance(value, str) or value in ("", ".", ".."):
+        raise ValueError(f"Not a valid identifier: {value!r}")
+    return quote(value, safe="")
 
 
 class KeycloakClient:
@@ -21,7 +33,6 @@ class KeycloakClient:
         self.client_id = KEYCLOAK_CFG["client_id"]
         self.client_secret = KEYCLOAK_CFG["client_secret"]
         self.token = None
-        self.refresh_token = None
         self._client = None
 
     async def _ensure_client(self):
@@ -31,25 +42,35 @@ class KeycloakClient:
         return self._client
 
     async def _get_token(self) -> str:
-        """Get access token using username and password"""
-        # Try new URL structure first, then fall back to old one
+        """Get an access token: client credentials when configured, else admin password"""
         token_url = f"{self.server_url}/auth/realms/{self.realm_name}/protocol/openid-connect/token"
 
-        data = {
-            "grant_type": "password",
-            "username": self.username,
-            "password": self.password,
-            "client_id": "admin-cli",  # Using admin-cli for admin operations
-        }
+        use_client_credentials = bool(self.client_id and self.client_secret)
+        if use_client_credentials:
+            data = {
+                "grant_type": "client_credentials",
+                "client_id": self.client_id,
+                "client_secret": self.client_secret,
+            }
+        else:
+            data = {
+                "grant_type": "password",
+                "username": self.username,
+                "password": self.password,
+                "client_id": "admin-cli",  # Using admin-cli for admin operations
+            }
 
         client = await self._ensure_client()
         response = await client.post(token_url, data=data)
+        if use_client_credentials and response.status_code in (400, 401):
+            raise KeycloakError(
+                f"Keycloak rejected the client_credentials grant for client "
+                f"'{self.client_id}' (HTTP {response.status_code}). Check the client "
+                f"secret and that the client has its service account enabled."
+            )
         response.raise_for_status()
 
-        token_data = response.json()
-        self.token = token_data["access_token"]
-        self.refresh_token = token_data.get("refresh_token")
-
+        self.token = response.json()["access_token"]
         return self.token
 
     async def _get_headers(self) -> dict[str, str]:
@@ -77,7 +98,7 @@ class KeycloakClient:
         else:
             # Use provided realm or fall back to configured realm
             target_realm = realm if realm is not None else self.realm_name
-            url = f"{self.server_url}/auth/admin/realms/{target_realm}{endpoint}"
+            url = f"{self.server_url}/auth/admin/realms/{seg(target_realm)}{endpoint}"
 
         try:
             client = await self._ensure_client()
