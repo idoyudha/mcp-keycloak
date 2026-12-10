@@ -65,14 +65,20 @@ The server can be configured using environment variables or a `.env` file:
 ```bash
 # Required configuration
 SERVER_URL=https://your-keycloak-server.com
-USERNAME=admin-username
-PASSWORD=admin-password
 REALM_NAME=your-realm
 
-# Optional OAuth2 client configuration
-CLIENT_ID=optional-client-id
-CLIENT_SECRET=optional-client-secret
+# Keycloak login, option 1 (recommended): a client with a service account
+CLIENT_ID=your-client-id
+CLIENT_SECRET=your-client-secret
+
+# Keycloak login, option 2: an admin user (used when CLIENT_SECRET is not set)
+USERNAME=admin-username
+PASSWORD=admin-password
 ```
+
+> **Behavior change:** `CLIENT_ID` and `CLIENT_SECRET` used to be ignored. When both
+> are set, the server now logs in with the `client_credentials` grant, so that client
+> needs *Service accounts roles* enabled and the admin roles you want the server to have.
 
 ## Tools
 
@@ -191,22 +197,93 @@ The HTTP transport implements all MCP specification security requirements:
 
 **✅ Origin Header Validation (REQUIRED)**
 - Automatically validates Origin headers to prevent DNS rebinding attacks
-- Only allows connections from `localhost` and `127.0.0.1` origins
+- Only allows connections from `localhost` and `127.0.0.1` origins, plus the origin of `MCP_PUBLIC_URL` when set
 - Blocks unauthorized cross-origin requests
 
 **✅ Localhost Binding (RECOMMENDED)**
-- Binds to `127.0.0.1` only to prevent network-based attacks
+- Binds to `127.0.0.1` by default to prevent network-based attacks (`HOST` changes it)
 - Follows MCP specification security recommendations
 
-**✅ No Authentication Required**
-- The server runs without authentication requirements for simplified local development
-- Suitable for localhost usage and trusted environments
+**✅ No Authentication on Localhost**
+- By default the server listens on `127.0.0.1` without authentication, for local development
+- It refuses to start on any other address unless authentication is configured (see below)
+
+### Shared HTTP mode
+
+To run one server for a team, turn on authentication. Every caller then signs in with
+their own Keycloak account, and roles decide which tools they can see and call.
+
+```bash
+TRANSPORT=http
+HOST=0.0.0.0                                  # listen address (default 127.0.0.1)
+MCP_PUBLIC_URL=https://mcp.example.com/mcp    # turns authentication on
+CLIENT_ID=mcp-keycloak                        # required with MCP_PUBLIC_URL
+CLIENT_SECRET=...
+# Only when users reach Keycloak at a different URL than SERVER_URL:
+KEYCLOAK_PUBLIC_URL=https://sso.example.com
+```
+
+#### Keycloak setup
+
+In the realm named by `REALM_NAME`:
+
+1. Create a confidential client (the `CLIENT_ID` above) with **Service accounts roles**
+   enabled. Give its service account the `realm-management` roles the server should
+   have. This is the ceiling for everything done through the server, so grant only what
+   you need and avoid running it against the `master` realm.
+2. On that client, create the roles you want to hand out:
+
+   | Domain | Read role | Write role |
+   |---|---|---|
+   | Users | `users:read` | `users:write` |
+   | Groups | `groups:read` | `groups:write` |
+   | Roles | `roles:read` | `roles:write` |
+   | Clients | `clients:read` | `clients:write` |
+   | Realm | `realm:read` | `realm:write` |
+   | Authentication flows | `auth-flows:read` | `auth-flows:write` |
+
+3. Assign those client roles to groups, and add users to the groups.
+4. Let your MCP clients obtain tokens from the realm (a public client with the
+   authorization code flow, or dynamic client registration). The server publishes
+   OAuth protected resource metadata pointing clients at the realm.
+
+#### How permissions work
+
+- Read tools are the ones named `list_*`, `get_*` and `count_*`; everything else is a
+  write tool. `get_client_secret` is a write tool because it returns a credential.
+- A write role does not include the read role. Grant both when both are needed.
+- Tools a caller may not use are hidden from their tool list and refused when called.
+- A token must list the server's client in its audience. Keycloak adds it automatically
+  for users who hold at least one of the client's roles, so a user with no role gets `401`.
+- Tokens are verified offline, so removing a user from a group takes effect when their
+  current access token expires.
+- Every call is logged with the user, tool, required role and decision. Arguments are
+  never logged.
+- All Keycloak changes are made by the server's service account. Keycloak's own audit
+  log shows that account, not the person who asked.
+
+#### What the server refuses to change
+
+With authentication on, nobody can use the server to alter its own permission setup,
+whatever roles they hold. These calls are refused; do them in the Keycloak admin console:
+
+- updating or deleting the server's client, or reading or regenerating its secret
+- creating roles on that client, or assigning them to users directly
+- changing, deleting, or changing the membership of a group that grants those roles
+  (including child groups), or adding or removing it as a realm default group
+- assigning, removing, updating or deleting a realm role that includes those roles
+- any change to the server's own service account
+
+Client secrets are also left out of `list_clients`, `get_client` and
+`get_client_by_clientid` results. This protection covers only the realm in `REALM_NAME`.
+
+> **High-trust roles:** `users:write`, `groups:write` and `roles:write` can still be
+> used to take over other accounts in the realm (for example by resetting an
+> administrator's password). Treat them as administrator access.
 
 For production deployments, additional considerations:
-- Use HTTPS with proper certificates
-- Deploy behind a reverse proxy (nginx, Apache)
+- Use HTTPS with proper certificates (terminate TLS at a reverse proxy)
 - Set appropriate firewall rules
-- Implement authentication at the reverse proxy level if needed
 
 ### Integration Examples
 
