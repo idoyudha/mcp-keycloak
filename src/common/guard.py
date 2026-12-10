@@ -8,6 +8,7 @@ caller, whatever their roles, may change them through the server itself.
 import logging
 from typing import Any
 
+from ..tools.keycloak_client import seg
 from .access_middleware import PermissionDenied
 
 logger = logging.getLogger(__name__)
@@ -21,7 +22,7 @@ RULES: dict[str, tuple[str, ...]] = {
     "create_client_role": ("_own_client_by_client_id",),
     "assign_client_role_to_user": ("_own_client_by_client_id", "_service_account"),
     "update_group": ("_protected_group",),
-    "delete_group": ("_protected_group",),
+    "delete_group": ("_protected_group", "_protected_descendant"),
     "add_user_to_group": ("_protected_group", "_service_account"),
     "remove_user_from_group": ("_protected_group", "_service_account"),
     "add_realm_default_group": ("_protected_group",),
@@ -35,6 +36,11 @@ RULES: dict[str, tuple[str, ...]] = {
     "reset_user_password": ("_service_account",),
     "logout_user": ("_service_account",),
 }
+
+
+def _same(left: Any, right: str) -> bool:
+    # Some Keycloak databases match names and IDs case-insensitively.
+    return isinstance(left, str) and left.casefold() == right.casefold()
 
 
 class Guard:
@@ -51,7 +57,8 @@ class Guard:
         if not checks:
             return
         # Only the realm that holds this server's client is protected.
-        if arguments.get("realm") not in (None, self._realm):
+        realm = arguments.get("realm")
+        if realm is not None and not _same(realm, self._realm):
             return
 
         try:
@@ -91,33 +98,63 @@ class Guard:
         return await self._is_own_client(arguments["client_id"])
 
     async def _is_own_client(self, client_uuid: str) -> str | None:
-        if client_uuid == await self._own_client_uuid():
+        if _same(client_uuid, await self._own_client_uuid()):
             return "it targets the server's own client"
         return None
 
     async def _service_account(self, arguments) -> str | None:
         if self._service_account_id is None:
             uuid = await self._own_client_uuid()
-            user = await self._get(f"/clients/{uuid}/service-account-user")
+            user = await self._get(f"/clients/{seg(uuid)}/service-account-user")
             self._service_account_id = user["id"]
-        if arguments["user_id"] == self._service_account_id:
+        if _same(arguments["user_id"], self._service_account_id):
             return "it targets the server's own service account"
         return None
 
     async def _protected_group(self, arguments) -> str | None:
-        uuid = await self._own_client_uuid()
         group_id = arguments["group_id"]
         seen = set()
         # Members inherit the roles of every parent group, so walk up the tree.
         while group_id and group_id not in seen:
             seen.add(group_id)
-            roles = await self._get(
-                f"/groups/{group_id}/role-mappings/clients/{uuid}/composite"
-            )
-            if roles:
+            if await self._grants_own_roles(group_id):
                 return "the group grants roles on the server's client"
-            group_id = (await self._get(f"/groups/{group_id}")).get("parentId")
+            group_id = (await self._get(f"/groups/{seg(group_id)}")).get("parentId")
         return None
+
+    async def _protected_descendant(self, arguments) -> str | None:
+        # Deleting a group deletes its subgroups with it.
+        pending = [arguments["group_id"]]
+        seen = set()
+        while pending:
+            group_id = pending.pop()
+            if group_id in seen:
+                continue
+            seen.add(group_id)
+            for child in await self._children(group_id):
+                if await self._grants_own_roles(child["id"]):
+                    return "a subgroup grants roles on the server's client"
+                pending.append(child["id"])
+        return None
+
+    async def _children(self, group_id: str) -> list[dict]:
+        children, page = [], 100
+        while True:
+            batch = await self._get(
+                f"/groups/{seg(group_id)}/children",
+                {"first": len(children), "max": page},
+            )
+            children += batch
+            if len(batch) < page:
+                return children
+
+    async def _grants_own_roles(self, group_id: str) -> bool:
+        uuid = await self._own_client_uuid()
+        return bool(
+            await self._get(
+                f"/groups/{seg(group_id)}/role-mappings/clients/{seg(uuid)}/composite"
+            )
+        )
 
     async def _carrier_roles(self, arguments) -> str | None:
         for role_name in arguments["role_names"]:
@@ -131,6 +168,15 @@ class Guard:
 
     async def _carries_own_roles(self, role_name: str) -> str | None:
         uuid = await self._own_client_uuid()
-        if await self._get(f"/roles/{role_name}/composites/clients/{uuid}"):
-            return f"realm role '{role_name}' includes roles on the server's client"
+        pending, seen = [role_name], set()
+        # A realm role can include other realm roles, which include ours.
+        while pending:
+            name = pending.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            role = f"/roles/{seg(name)}/composites"
+            if await self._get(f"{role}/clients/{seg(uuid)}"):
+                return f"realm role '{role_name}' includes roles on the server's client"
+            pending += [inner["name"] for inner in await self._get(f"{role}/realm")]
         return None

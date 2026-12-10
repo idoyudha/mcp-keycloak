@@ -1,5 +1,4 @@
 import pytest
-from mcp.server.auth.provider import AccessToken
 
 from src.tools import client_tools
 
@@ -16,8 +15,9 @@ def keycloak(monkeypatch):
 
 @pytest.fixture
 def authenticated(monkeypatch):
-    token = AccessToken(token="t", client_id="c", scopes=["clients:read"])
-    monkeypatch.setattr(client_tools, "get_access_token", lambda: token)
+    monkeypatch.setitem(
+        client_tools.KEYCLOAK_CFG, "mcp_public_url", "https://mcp.example.com/mcp"
+    )
 
 
 @pytest.mark.anyio

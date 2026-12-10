@@ -25,6 +25,18 @@ class FakeKeycloak:
             "/groups/staff": {"id": "staff", "parentId": "admins"},
             f"/groups/plain/role-mappings/clients/{OWN_UUID}/composite": [],
             "/groups/plain": {"id": "plain"},
+            "/groups/plain/children": [],
+            "/groups/staff/children": [],
+            "/groups/admins/children": [{"id": "staff"}],
+            # "org" is an ordinary group that contains the protected "admins".
+            f"/groups/org/role-mappings/clients/{OWN_UUID}/composite": [],
+            "/groups/org": {"id": "org"},
+            "/groups/org/children": [{"id": "admins"}],
+            # "manager" includes "mcp-admin", which includes this server's roles.
+            f"/roles/manager/composites/clients/{OWN_UUID}": [],
+            "/roles/manager/composites/realm": [{"name": "mcp-admin"}],
+            "/roles/mcp-admin/composites/realm": [],
+            "/roles/auditor/composites/realm": [{"name": "auditor"}],
             f"/roles/mcp-admin/composites/clients/{OWN_UUID}": [
                 {"name": "users:write"}
             ],
@@ -71,6 +83,11 @@ BLOCKED = [
     ),
     ("update_realm_role", {"role_name": "mcp-admin"}),
     ("delete_realm_role", {"role_name": "mcp-admin"}),
+    ("delete_group", {"group_id": "org"}),  # would delete "admins" with it
+    ("assign_realm_role_to_user", {"user_id": "u1", "role_names": ["manager"]}),
+    ("delete_realm_role", {"role_name": "manager"}),
+    ("delete_client", {"id": OWN_UUID.upper()}),  # case-insensitive databases
+    ("delete_client", {"id": OWN_UUID, "realm": "DEMO"}),
     ("update_user", {"user_id": SA_USER}),
     ("delete_user", {"user_id": SA_USER}),
     ("reset_user_password", {"user_id": SA_USER, "password": "x"}),
@@ -89,6 +106,7 @@ ALLOWED = [
     ("create_client_role", {"client_id": "uuid-other", "name": "x"}),
     ("assign_client_role_to_user", {"user_id": "u1", "client_id": "uuid-other"}),
     ("update_group", {"group_id": "plain"}),
+    ("update_group", {"group_id": "org"}),  # renaming a parent changes no roles
     ("delete_group", {"group_id": "plain"}),
     ("add_user_to_group", {"user_id": "u1", "group_id": "plain"}),
     ("remove_user_from_group", {"user_id": "u1", "group_id": "plain"}),
