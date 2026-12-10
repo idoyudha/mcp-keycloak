@@ -3,9 +3,8 @@
 
 def test_can_import_main():
     """Test that we can import the main module"""
-    from src.main import KeycloakMCPServer, main
+    from src.main import main
 
-    assert KeycloakMCPServer is not None
     assert main is not None
 
 
@@ -30,9 +29,9 @@ def test_can_import_keycloak_client():
 
 def test_can_import_config():
     """Test that we can import the config module"""
-    from src.common.config import Config
+    from src.common.config import KEYCLOAK_CFG
 
-    assert Config is not None
+    assert KEYCLOAK_CFG is not None
 
 
 def test_can_import_server():
