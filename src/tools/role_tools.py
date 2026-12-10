@@ -1,7 +1,7 @@
 from typing import Any
 
 from ..common.server import mcp
-from .keycloak_client import KeycloakClient
+from .keycloak_client import KeycloakClient, seg
 
 client = KeycloakClient()
 
@@ -48,7 +48,7 @@ async def get_realm_role(role_name: str, realm: str | None = None) -> dict[str, 
     Returns:
         Role object
     """
-    return await client._make_request("GET", f"/roles/{role_name}", realm=realm)
+    return await client._make_request("GET", f"/roles/{seg(role_name)}", realm=realm)
 
 
 @mcp.tool()
@@ -101,7 +101,9 @@ async def update_realm_role(
         Status message
     """
     # Get current role
-    current_role = await client._make_request("GET", f"/roles/{role_name}", realm=realm)
+    current_role = await client._make_request(
+        "GET", f"/roles/{seg(role_name)}", realm=realm
+    )
 
     # Update only provided fields
     if description is not None:
@@ -110,7 +112,7 @@ async def update_realm_role(
         current_role["composite"] = composite
 
     await client._make_request(
-        "PUT", f"/roles/{role_name}", data=current_role, realm=realm
+        "PUT", f"/roles/{seg(role_name)}", data=current_role, realm=realm
     )
     return {
         "status": "updated",
@@ -130,7 +132,7 @@ async def delete_realm_role(role_name: str, realm: str | None = None) -> dict[st
     Returns:
         Status message
     """
-    await client._make_request("DELETE", f"/roles/{role_name}", realm=realm)
+    await client._make_request("DELETE", f"/roles/{seg(role_name)}", realm=realm)
     return {
         "status": "deleted",
         "message": f"Realm role {role_name} deleted successfully",
@@ -167,7 +169,7 @@ async def list_client_roles(
         params["search"] = search
 
     return await client._make_request(
-        "GET", f"/clients/{client_id}/roles", params=params, realm=realm
+        "GET", f"/clients/{seg(client_id)}/roles", params=params, realm=realm
     )
 
 
@@ -198,7 +200,7 @@ async def create_client_role(
         role_data["description"] = description
 
     await client._make_request(
-        "POST", f"/clients/{client_id}/roles", data=role_data, realm=realm
+        "POST", f"/clients/{seg(client_id)}/roles", data=role_data, realm=realm
     )
     return {"status": "created", "message": f"Client role {name} created successfully"}
 
@@ -221,11 +223,13 @@ async def assign_realm_role_to_user(
     # Get role representations
     roles = []
     for role_name in role_names:
-        role = await client._make_request("GET", f"/roles/{role_name}", realm=realm)
+        role = await client._make_request(
+            "GET", f"/roles/{seg(role_name)}", realm=realm
+        )
         roles.append(role)
 
     await client._make_request(
-        "POST", f"/users/{user_id}/role-mappings/realm", data=roles, realm=realm
+        "POST", f"/users/{seg(user_id)}/role-mappings/realm", data=roles, realm=realm
     )
     return {
         "status": "assigned",
@@ -251,11 +255,13 @@ async def remove_realm_role_from_user(
     # Get role representations
     roles = []
     for role_name in role_names:
-        role = await client._make_request("GET", f"/roles/{role_name}", realm=realm)
+        role = await client._make_request(
+            "GET", f"/roles/{seg(role_name)}", realm=realm
+        )
         roles.append(role)
 
     await client._make_request(
-        "DELETE", f"/users/{user_id}/role-mappings/realm", data=roles, realm=realm
+        "DELETE", f"/users/{seg(user_id)}/role-mappings/realm", data=roles, realm=realm
     )
     return {
         "status": "removed",
@@ -278,7 +284,7 @@ async def get_user_realm_roles(
     Returns:
         List of realm roles
     """
-    endpoint = f"/users/{user_id}/role-mappings/realm"
+    endpoint = f"/users/{seg(user_id)}/role-mappings/realm"
     if effective:
         endpoint += "/composite"
 
@@ -305,13 +311,13 @@ async def assign_client_role_to_user(
     roles = []
     for role_name in role_names:
         role = await client._make_request(
-            "GET", f"/clients/{client_id}/roles/{role_name}", realm=realm
+            "GET", f"/clients/{seg(client_id)}/roles/{seg(role_name)}", realm=realm
         )
         roles.append(role)
 
     await client._make_request(
         "POST",
-        f"/users/{user_id}/role-mappings/clients/{client_id}",
+        f"/users/{seg(user_id)}/role-mappings/clients/{seg(client_id)}",
         data=roles,
         realm=realm,
     )

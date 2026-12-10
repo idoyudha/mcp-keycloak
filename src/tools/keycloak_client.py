@@ -1,4 +1,5 @@
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -8,6 +9,17 @@ from ..common.const import DEFAULT_REALM, DEFAULT_REQUEST_TIMEOUT
 
 class KeycloakError(Exception):
     """Raised when a Keycloak API call fails."""
+
+
+def seg(value: str) -> str:
+    """Encode a caller-supplied value as exactly one URL path segment.
+
+    IDs and names come from tool arguments. Left raw, "../clients/x" or
+    "u1/groups/g1" would turn a call into a request for a different endpoint.
+    """
+    if not isinstance(value, str) or value in ("", ".", ".."):
+        raise ValueError(f"Not a valid identifier: {value!r}")
+    return quote(value, safe="")
 
 
 class KeycloakClient:
@@ -86,7 +98,7 @@ class KeycloakClient:
         else:
             # Use provided realm or fall back to configured realm
             target_realm = realm if realm is not None else self.realm_name
-            url = f"{self.server_url}/auth/admin/realms/{target_realm}{endpoint}"
+            url = f"{self.server_url}/auth/admin/realms/{seg(target_realm)}{endpoint}"
 
         try:
             client = await self._ensure_client()

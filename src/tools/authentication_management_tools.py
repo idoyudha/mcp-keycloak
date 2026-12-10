@@ -1,7 +1,7 @@
 from typing import Any
 
 from ..common.server import mcp
-from .keycloak_client import KeycloakClient
+from .keycloak_client import KeycloakClient, seg
 
 client = KeycloakClient()
 
@@ -41,7 +41,7 @@ async def get_authentication_flow(
         Authentication flow object
     """
     return await client._make_request(
-        "GET", f"/authentication/flows/{flow_id}", realm=realm
+        "GET", f"/authentication/flows/{seg(flow_id)}", realm=realm
     )
 
 
@@ -103,7 +103,7 @@ async def delete_authentication_flow(
         Status message
     """
     await client._make_request(
-        "DELETE", f"/authentication/flows/{flow_id}", realm=realm
+        "DELETE", f"/authentication/flows/{seg(flow_id)}", realm=realm
     )
     return {"status": "Authentication flow deleted successfully"}
 
@@ -149,7 +149,7 @@ async def update_authentication_flow(
         flow_data["builtIn"] = built_in
 
     await client._make_request(
-        "PUT", f"/authentication/flows/{flow_id}", data=flow_data, realm=realm
+        "PUT", f"/authentication/flows/{seg(flow_id)}", data=flow_data, realm=realm
     )
     return {"status": f"Authentication flow '{alias}' updated successfully"}
 
@@ -174,7 +174,10 @@ async def copy_authentication_flow(
     copy_data = {"newName": new_name}
 
     await client._make_request(
-        "POST", f"/authentication/flows/{flow_alias}/copy", data=copy_data, realm=realm
+        "POST",
+        f"/authentication/flows/{seg(flow_alias)}/copy",
+        data=copy_data,
+        realm=realm,
     )
     return {
         "status": f"Authentication flow '{flow_alias}' copied to '{new_name}' successfully"
@@ -200,7 +203,7 @@ async def get_flow_executions(
         List of execution objects
     """
     return await client._make_request(
-        "GET", f"/authentication/flows/{flow_alias}/executions", realm=realm
+        "GET", f"/authentication/flows/{seg(flow_alias)}/executions", realm=realm
     )
 
 
@@ -223,7 +226,7 @@ async def update_flow_executions(
     """
     await client._make_request(
         "PUT",
-        f"/authentication/flows/{flow_alias}/executions",
+        f"/authentication/flows/{seg(flow_alias)}/executions",
         data=executions,
         realm=realm,
     )
@@ -251,7 +254,7 @@ async def add_execution_to_flow(
 
     await client._make_request(
         "POST",
-        f"/authentication/flows/{flow_alias}/executions/execution",
+        f"/authentication/flows/{seg(flow_alias)}/executions/execution",
         data=execution_data,
         realm=realm,
     )
@@ -294,7 +297,7 @@ async def add_subflow_to_flow(
 
     await client._make_request(
         "POST",
-        f"/authentication/flows/{flow_alias}/executions/flow",
+        f"/authentication/flows/{seg(flow_alias)}/executions/flow",
         data=subflow_data,
         realm=realm,
     )
@@ -320,7 +323,7 @@ async def get_execution(
         Execution object
     """
     return await client._make_request(
-        "GET", f"/authentication/executions/{execution_id}", realm=realm
+        "GET", f"/authentication/executions/{seg(execution_id)}", realm=realm
     )
 
 
@@ -340,7 +343,7 @@ async def delete_execution(
         Status message
     """
     await client._make_request(
-        "DELETE", f"/authentication/executions/{execution_id}", realm=realm
+        "DELETE", f"/authentication/executions/{seg(execution_id)}", realm=realm
     )
     return {"status": "Execution deleted successfully"}
 
@@ -361,7 +364,9 @@ async def raise_execution_priority(
         Status message
     """
     await client._make_request(
-        "POST", f"/authentication/executions/{execution_id}/raise-priority", realm=realm
+        "POST",
+        f"/authentication/executions/{seg(execution_id)}/raise-priority",
+        realm=realm,
     )
     return {"status": "Execution priority raised successfully"}
 
@@ -382,7 +387,9 @@ async def lower_execution_priority(
         Status message
     """
     await client._make_request(
-        "POST", f"/authentication/executions/{execution_id}/lower-priority", realm=realm
+        "POST",
+        f"/authentication/executions/{seg(execution_id)}/lower-priority",
+        realm=realm,
     )
     return {"status": "Execution priority lowered successfully"}
 
@@ -460,7 +467,7 @@ async def get_authenticator_config(
         Configuration object
     """
     return await client._make_request(
-        "GET", f"/authentication/config/{config_id}", realm=realm
+        "GET", f"/authentication/config/{seg(config_id)}", realm=realm
     )
 
 
@@ -524,7 +531,7 @@ async def update_authenticator_config(
         config_data["id"] = id
 
     await client._make_request(
-        "PUT", f"/authentication/config/{config_id}", data=config_data, realm=realm
+        "PUT", f"/authentication/config/{seg(config_id)}", data=config_data, realm=realm
     )
     return {"status": "Configuration updated successfully"}
 
@@ -545,7 +552,7 @@ async def delete_authenticator_config(
         Status message
     """
     await client._make_request(
-        "DELETE", f"/authentication/config/{config_id}", realm=realm
+        "DELETE", f"/authentication/config/{seg(config_id)}", realm=realm
     )
     return {"status": "Configuration deleted successfully"}
 
@@ -569,7 +576,7 @@ async def get_execution_config(
     """
     return await client._make_request(
         "GET",
-        f"/authentication/executions/{execution_id}/config/{config_id}",
+        f"/authentication/executions/{seg(execution_id)}/config/{seg(config_id)}",
         realm=realm,
     )
 
@@ -600,7 +607,7 @@ async def update_execution_config(
 
     await client._make_request(
         "POST",
-        f"/authentication/executions/{execution_id}/config",
+        f"/authentication/executions/{seg(execution_id)}/config",
         data=config_data,
         realm=realm,
     )
@@ -662,7 +669,7 @@ async def get_provider_config_description(
         Provider configuration description object
     """
     return await client._make_request(
-        "GET", f"/authentication/config-description/{provider_id}", realm=realm
+        "GET", f"/authentication/config-description/{seg(provider_id)}", realm=realm
     )
 
 
@@ -703,7 +710,7 @@ async def get_required_action(
         Required action object
     """
     return await client._make_request(
-        "GET", f"/authentication/required-actions/{alias}", realm=realm
+        "GET", f"/authentication/required-actions/{seg(alias)}", realm=realm
     )
 
 
@@ -746,7 +753,7 @@ async def update_required_action(
 
     await client._make_request(
         "PUT",
-        f"/authentication/required-actions/{alias}",
+        f"/authentication/required-actions/{seg(alias)}",
         data=action_data,
         realm=realm,
     )
@@ -815,7 +822,9 @@ async def raise_required_action_priority(
         Status message
     """
     await client._make_request(
-        "POST", f"/authentication/required-actions/{alias}/raise-priority", realm=realm
+        "POST",
+        f"/authentication/required-actions/{seg(alias)}/raise-priority",
+        realm=realm,
     )
     return {"status": f"Required action '{alias}' priority raised successfully"}
 
@@ -836,6 +845,8 @@ async def lower_required_action_priority(
         Status message
     """
     await client._make_request(
-        "POST", f"/authentication/required-actions/{alias}/lower-priority", realm=realm
+        "POST",
+        f"/authentication/required-actions/{seg(alias)}/lower-priority",
+        realm=realm,
     )
     return {"status": f"Required action '{alias}' priority lowered successfully"}

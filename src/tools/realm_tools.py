@@ -1,7 +1,7 @@
 from typing import Any
 
 from ..common.server import mcp
-from .keycloak_client import KeycloakClient
+from .keycloak_client import KeycloakClient, seg
 
 client = KeycloakClient()
 
@@ -239,7 +239,7 @@ async def add_realm_default_group(
     Returns:
         Status message
     """
-    await client._make_request("PUT", f"/default-groups/{group_id}", realm=realm)
+    await client._make_request("PUT", f"/default-groups/{seg(group_id)}", realm=realm)
     return {"status": "added", "message": f"Group {group_id} added as default group"}
 
 
@@ -257,7 +257,9 @@ async def remove_realm_default_group(
     Returns:
         Status message
     """
-    await client._make_request("DELETE", f"/default-groups/{group_id}", realm=realm)
+    await client._make_request(
+        "DELETE", f"/default-groups/{seg(group_id)}", realm=realm
+    )
     return {
         "status": "removed",
         "message": f"Group {group_id} removed from default groups",
